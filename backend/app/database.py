@@ -6,16 +6,25 @@ Abstracts session lifecycle for FastAPI dependency injection.
 """
 
 import os
+import re
+import logging
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from dotenv import load_dotenv
 
 load_dotenv()
 
+logger = logging.getLogger("yojanamitra.database")
+
+# Declarative Base does not depend on the engine — always define it so ORM models never fail to import.
+Base = declarative_base()
+
 # 1. Primary: Use DATABASE_URL if provided (e.g. Render managed PostgreSQL)
 database_url = os.getenv("DATABASE_URL")
 
 if database_url:
+    # Strip accidental surrounding whitespace or quotes from dashboard env vars
+    database_url = database_url.strip().strip('"').strip("'")
     # Normalize legacy/Render 'postgres://' scheme to SQLAlchemy's expected 'postgresql://'
     if database_url.startswith("postgres://"):
         database_url = database_url.replace("postgres://", "postgresql://", 1)
@@ -29,16 +38,24 @@ else:
     DB_NAME = os.getenv("DB_NAME", "gov_schemes")
     SQLALCHEMY_DATABASE_URL = f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 
+
+def _sanitize_error(message: str) -> str:
+    """Redact credentials if a connection URL appears in an exception message."""
+    return re.sub(r"://([^:@\s]+):([^@\s]+)@", r"://\1:***@", message)
+
+
 # Create SQLAlchemy engine
+db_init_error = None
 try:
     engine = create_engine(SQLALCHEMY_DATABASE_URL, pool_pre_ping=True)
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    Base = declarative_base()
 except Exception as e:
-    print(f"Failed to initialize database connection: {e}")
+    db_init_error = _sanitize_error(f"{type(e).__name__}: {e}")
+    logger.error(f"Failed to initialize database connection: {db_init_error}")
+    print(f"Failed to initialize database connection: {db_init_error}")
     engine = None
     SessionLocal = None
-    Base = None
+
 
 def get_db():
     """
@@ -46,8 +63,9 @@ def get_db():
     Automatically closes the session after the request is processed.
     """
     if SessionLocal is None:
-        raise ConnectionError("Database session could not be established.")
-    
+        detail = db_init_error or "Database session could not be established."
+        raise ConnectionError(f"Database not initialized: {detail}")
+
     db = SessionLocal()
     try:
         yield db

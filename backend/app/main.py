@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
-from app.database import Base, engine
+from app.database import Base, engine, SessionLocal, db_init_error
 from app.models import scheme as _scheme_model  # noqa: F401 - register ORM models
 from app.api.routes import router as api_router
 
@@ -92,4 +92,8 @@ async def root():
 @app.get("/health", tags=["Health"])
 async def health():
     """Lightweight health-check endpoint for Render uptime monitoring."""
-    return {"status": "healthy"}
+    return {
+        "status": "healthy",
+        "db_configured": SessionLocal is not None,
+        "db_error": db_init_error,
+    }
