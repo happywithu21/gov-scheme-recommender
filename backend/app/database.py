@@ -25,9 +25,14 @@ database_url = os.getenv("DATABASE_URL")
 if database_url:
     # Strip accidental surrounding whitespace or quotes from dashboard env vars
     database_url = database_url.strip().strip('"').strip("'")
-    # Normalize legacy/Render 'postgres://' scheme to SQLAlchemy's expected 'postgresql://'
+    # Normalize scheme to explicitly use psycopg2 (installed via psycopg2-binary).
+    # SQLAlchemy 2.1+ defaults bare 'postgresql://' to psycopg v3 ('psycopg').
     if database_url.startswith("postgres://"):
-        database_url = database_url.replace("postgres://", "postgresql://", 1)
+        database_url = database_url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif database_url.startswith("postgresql+psycopg://"):
+        database_url = database_url.replace("postgresql+psycopg://", "postgresql+psycopg2://", 1)
+    elif database_url.startswith("postgresql://"):
+        database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
     SQLALCHEMY_DATABASE_URL = database_url
 else:
     # 2. Fallback: Build the Database URL from individual environment variables for local development
@@ -36,7 +41,7 @@ else:
     DB_HOST = os.getenv("DB_HOST", "localhost")
     DB_PORT = os.getenv("DB_PORT", "5432")
     DB_NAME = os.getenv("DB_NAME", "gov_schemes")
-    SQLALCHEMY_DATABASE_URL = f"postgresql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+    SQLALCHEMY_DATABASE_URL = f"postgresql+psycopg2://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
 
 
 def _sanitize_error(message: str) -> str:
