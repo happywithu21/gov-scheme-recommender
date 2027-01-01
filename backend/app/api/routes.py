@@ -56,57 +56,74 @@ def fetch_all_schemes(
     Returns both the data array and the total count of matched records.
     """
     from sqlalchemy import or_
-    import copy
-    
-    query = db.query(Scheme)
-    
-    # Optional Text Search
-    if search:
-        search_fmt = f"%{search}%"
-        query = query.filter(
-            or_(
-                Scheme.scheme_name.ilike(search_fmt),
-                Scheme.description.ilike(search_fmt),
-                Scheme.benefits.ilike(search_fmt)
+
+    try:
+        query = db.query(Scheme)
+        
+        # Optional Text Search
+        if search:
+            search_fmt = f"%{search}%"
+            query = query.filter(
+                or_(
+                    Scheme.scheme_name.ilike(search_fmt),
+                    Scheme.description.ilike(search_fmt),
+                    Scheme.benefits.ilike(search_fmt)
+                )
             )
-        )
+            
+        # Optional Dropdown Filters
+        if category and category != "All":
+            query = query.filter(Scheme.category.ilike(category))
+        if state and state != "All India":
+            query = query.filter(Scheme.state.ilike(state))
+        if gender and gender != "All":
+            query = query.filter(Scheme.gender.ilike(gender))
+        if income_max is not None:
+            query = query.filter(
+                or_(
+                    Scheme.income_limit == None,
+                    Scheme.income_limit == 0,
+                    Scheme.income_limit >= income_max
+                )
+            )
+            
+        # Execute Pagination
+        total_count = query.count()
+        schemes = query.offset(skip).limit(limit).all()
         
-    # Optional Dropdown Filters
-    if category and category != "All":
-        query = query.filter(Scheme.category.ilike(category))
-    if state and state != "All India":
-        query = query.filter(Scheme.state.ilike(state))
-    if gender and gender != "All":
-        query = query.filter(Scheme.gender.ilike(gender))
-    if income_max is not None:
-        query = query.filter(
-            or_(Scheme.income_limit == 0, Scheme.income_limit <= income_max)
+        return {
+            "status": "success",
+            "total": total_count,
+            "skip": skip,
+            "limit": limit,
+            "data": schemes
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An error occurred while fetching schemes: {str(e)}"
         )
-        
-    # Execute Pagination
-    total_count = query.count()
-    schemes = query.offset(skip).limit(limit).all()
-    
-    return {
-        "status": "success",
-        "total": total_count,
-        "skip": skip,
-        "limit": limit,
-        "data": schemes
-    }
 
 @router.get("/scheme/{id}", response_model=SchemeResponse)
 def fetch_scheme_by_id(id: int, db: Session = Depends(get_db)):
     """
     Retrieves the complete details of a single government scheme by its unique ID.
     """
-    scheme = db.query(Scheme).filter(Scheme.id == id).first()
-    if not scheme:
+    try:
+        scheme = db.query(Scheme).filter(Scheme.id == id).first()
+        if not scheme:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Scheme with ID {id} not found."
+            )
+        return scheme
+    except HTTPException:
+        raise
+    except Exception as e:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Scheme with ID {id} not found."
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An error occurred while fetching scheme details: {str(e)}"
         )
-    return scheme
 
 # ─────────────────────────────────────────────────────────────
 # SMART CHAT ENGINE  –  NLP extraction + eligibility integration
@@ -311,7 +328,13 @@ def handle_chat_message(
         )
 
     # ── Run eligibility engine ──
-    matches = get_eligible_schemes(db, ctx)
+    try:
+        matches = get_eligible_schemes(db, ctx)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An error occurred while searching for schemes: {str(e)}"
+        )
     top = matches[:5]   # return top 5
 
     if not top:

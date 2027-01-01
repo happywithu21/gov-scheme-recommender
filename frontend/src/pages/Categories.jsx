@@ -1,4 +1,4 @@
-import { useNavigate } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { BookOpen, Sprout, Briefcase, GraduationCap, Heart, Users } from 'lucide-react';
 
 export default function Categories() {

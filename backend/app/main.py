@@ -9,9 +9,12 @@ Production-ready entry point for the YojanaMitra FastAPI application.
 
 import os
 import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
+from app.database import Base, engine
+from app.models import scheme as _scheme_model  # noqa: F401 - register ORM models
 from app.api.routes import router as api_router
 
 # Load .env for local development (no-op in production where env vars are set directly)
@@ -24,6 +27,21 @@ logging.basicConfig(
 )
 logger = logging.getLogger("yojanamitra")
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Ensure database tables exist on startup without crashing health checks."""
+    if Base is not None and engine is not None:
+        try:
+            Base.metadata.create_all(bind=engine)
+            logger.info("Database tables verified/created successfully.")
+        except Exception as e:
+            logger.error(f"Database initialization failed on startup: {e}")
+    else:
+        logger.warning("Database engine is not configured; skipping table creation.")
+    yield
+
+
 # ── App ────────────────────────────────────────────────────────────────────────
 app = FastAPI(
     title="YojanaMitra API",
@@ -31,6 +49,7 @@ app = FastAPI(
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # ── CORS ───────────────────────────────────────────────────────────────────────

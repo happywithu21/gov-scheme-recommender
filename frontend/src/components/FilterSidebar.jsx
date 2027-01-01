@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, Filter, RefreshCcw, ChevronDown, ChevronUp, User, Users, MapPin, Briefcase, GraduationCap, Sprout, Heart, UserPlus } from 'lucide-react';
+import { Search, Filter, RefreshCcw, ChevronDown, ChevronUp, User, Users, MapPin, Briefcase, GraduationCap, Sprout, Heart, UserPlus, Wallet } from 'lucide-react';
 
 export default function FilterSidebar({ onFilterChange, initialFilters, totalCount }) {
   const [filters, setFilters] = useState(initialFilters || {
